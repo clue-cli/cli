@@ -37,6 +37,51 @@ func Resolve(flag string, w io.Writer) (Format, error) {
 	return "", fmt.Errorf("invalid --output %q (want: table, json, ndjson, csv)", flag)
 }
 
+// Column is one curated output column: a header to print and a dotted JSON
+// key into the data item. Nested keys use dot notation (e.g. "owner.name").
+type Column struct {
+	Header string
+	Key    string
+}
+
+// Dotted reads a value from a map using dot-separated keys. Returns nil for
+// missing intermediates.
+func Dotted(m map[string]any, key string) any {
+	parts := strings.Split(key, ".")
+	var cur any = m
+	for _, p := range parts {
+		mm, ok := cur.(map[string]any)
+		if !ok {
+			return nil
+		}
+		cur = mm[p]
+	}
+	return cur
+}
+
+// Stringify renders a JSON value as a single-line string for table/csv cells.
+func Stringify(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case float64:
+		if x == float64(int64(x)) {
+			return fmt.Sprintf("%d", int64(x))
+		}
+		return fmt.Sprintf("%g", x)
+	case bool:
+		if x {
+			return "true"
+		}
+		return "false"
+	default:
+		b, _ := json.Marshal(x)
+		return string(b)
+	}
+}
+
 // Row is one record's columns in display order.
 type Row struct {
 	Cells []string

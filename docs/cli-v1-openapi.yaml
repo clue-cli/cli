@@ -1,0 +1,329 @@
+openapi: 3.1.0
+info:
+  title: CLUE CLI API
+  description: |
+    Curated agent-facing contract over the CLUE user-api. Stable across user-api
+    internal refactors. SDKs and CLI versions pin against this spec.
+
+    All endpoints require a Cognito-issued idToken in the `Authorization: Bearer`
+    header. The token must be issued by app client `clue-cli`
+    (`1m59c4kk9jvo16tj6pq87h5oeo`) in pool `us-east-1_qvch4ui2z`. Use the device-code
+    flow (`POST /cli/device/code` etc.) or browser PKCE flow against
+    `https://auth.getclue.com` to obtain one.
+  version: 1.0.0
+  contact:
+    email: support@getclue.com
+  license:
+    name: Proprietary
+
+servers:
+  - url: https://api.getclue.com
+    description: Production
+  - url: https://test.getclue.com/user/v2_test
+    description: Test (dev DB)
+
+security:
+  - cognitoIdToken: []
+
+paths:
+  /cli/v1/me:
+    get:
+      summary: Return the calling user's identity, organization, and session info
+      operationId: getMe
+      tags: [identity]
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, requestId]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Me'
+                  requestId: { type: string, format: uuid }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /cli/v1/assets:
+    get:
+      summary: List equipment/assets in the user's organization, scoped by their permissions
+      operationId: listAssets
+      tags: [assets]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Asset' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /cli/v1/projects:
+    get:
+      summary: List projects in the user's organization
+      operationId: listProjects
+      tags: [projects]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Project' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /cli/v1/work-orders:
+    get:
+      summary: List work orders in the user's organization
+      operationId: listWorkOrders
+      tags: [work-orders]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/WorkOrder' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /cli/v1/inspections:
+    get:
+      summary: List submitted inspection reports
+      operationId: listInspections
+      tags: [inspections]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Inspection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+components:
+  securitySchemes:
+    cognitoIdToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Cognito idToken issued to app client `clue-cli`.
+
+  parameters:
+    Page:
+      in: query
+      name: page
+      required: false
+      schema: { type: integer, minimum: 1, default: 1 }
+      description: 1-based page number.
+    PageSize:
+      in: query
+      name: pageSize
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 1000, default: 100 }
+      description: Items per page; max 1000.
+
+  responses:
+    Unauthenticated:
+      description: Missing or invalid Cognito token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Authenticated, but caller lacks permission for this operation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    RateLimited:
+      description: Per-user/per-minute rate limit exceeded
+      headers:
+        Retry-After:
+          schema: { type: integer }
+          description: Seconds to wait before retrying.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error, requestId]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable error code; safe to switch on.
+              enum:
+                - UNAUTHENTICATED
+                - FORBIDDEN
+                - NOT_FOUND
+                - INVALID_PARAM
+                - RATE_LIMITED
+                - CONFLICT
+                - INTERNAL
+            message: { type: string }
+            details:
+              type: object
+              additionalProperties: true
+        requestId: { type: string, format: uuid }
+
+    ListEnvelope:
+      type: object
+      required: [data, pagination, requestId]
+      properties:
+        data: { type: array, items: {} }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+        requestId: { type: string, format: uuid }
+
+    Pagination:
+      type: object
+      required: [page, pageSize, total, hasNext]
+      properties:
+        page:     { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total:    { type: integer, minimum: 0 }
+        hasNext:  { type: boolean }
+
+    Me:
+      type: object
+      required: [user, organization, session]
+      properties:
+        user:
+          type: object
+          properties:
+            id:          { type: integer, nullable: true }
+            phoneNumber: { type: string,  nullable: true }
+            email:       { type: string,  nullable: true }
+            firstName:   { type: string,  nullable: true }
+            lastName:    { type: string,  nullable: true }
+            role:        { type: string,  nullable: true }
+            jobTitle:    { type: string,  nullable: true }
+            language:    { type: string,  nullable: true }
+            status:      { type: string,  nullable: true }
+        organization:
+          type: object
+          properties:
+            id:   { type: integer, nullable: true }
+            name: { type: string,  nullable: true }
+        session:
+          type: object
+          properties:
+            source: { type: string, enum: [cli] }
+
+    Asset:
+      type: object
+      properties:
+        id:                 { type: integer, nullable: true }
+        name:               { type: string,  nullable: true }
+        serialNumber:       { type: string,  nullable: true }
+        make:               { type: string,  nullable: true }
+        model:              { type: string,  nullable: true }
+        year:               { type: integer, nullable: true }
+        assetType:          { type: string,  nullable: true }
+        ownership:          { type: string,  nullable: true }
+        operationalStatus:  { type: string,  nullable: true }
+        hourMeter:          { type: number,  nullable: true }
+        odometer:           { type: number,  nullable: true }
+        currentProjectId:   { type: integer, nullable: true }
+        subOrganizationId:  { type: integer, nullable: true }
+        lastSeenLat:        { type: number,  nullable: true }
+        lastSeenLong:       { type: number,  nullable: true }
+        lastSeenUtc:        { type: string,  format: date-time, nullable: true }
+
+    Project:
+      type: object
+      properties:
+        id:                { type: integer, nullable: true }
+        name:              { type: string,  nullable: true }
+        code:              { type: string,  nullable: true }
+        type:              { type: string,  nullable: true }
+        status:            { type: string,  nullable: true }
+        city:              { type: string,  nullable: true }
+        state:             { type: string,  nullable: true }
+        country:           { type: string,  nullable: true }
+        latitude:          { type: number,  nullable: true }
+        longitude:         { type: number,  nullable: true }
+        subOrganizationId: { type: integer, nullable: true }
+        hasGeofence:       { type: boolean, nullable: true }
+        lastUpdatedUtc:    { type: string,  format: date-time, nullable: true }
+
+    WorkOrder:
+      type: object
+      properties:
+        id:                { type: integer, nullable: true }
+        title:             { type: string,  nullable: true }
+        status:            { type: string,  nullable: true }
+        priority:          { type: string,  nullable: true }
+        type:              { type: string,  nullable: true }
+        assetId:           { type: integer, nullable: true }
+        assetName:         { type: string,  nullable: true }
+        projectId:         { type: integer, nullable: true }
+        projectName:       { type: string,  nullable: true }
+        assigneeId:        { type: integer, nullable: true }
+        assigneeName:      { type: string,  nullable: true }
+        createdAtUtc:      { type: string,  format: date-time, nullable: true }
+        scheduledStartUtc: { type: string,  format: date-time, nullable: true }
+        scheduledEndUtc:   { type: string,  format: date-time, nullable: true }
+
+    Inspection:
+      type: object
+      properties:
+        id:              { type: integer, nullable: true }
+        templateId:      { type: integer, nullable: true }
+        templateName:    { type: string,  nullable: true }
+        assetId:         { type: integer, nullable: true }
+        assetName:       { type: string,  nullable: true }
+        submittedById:   { type: integer, nullable: true }
+        submittedByName: { type: string,  nullable: true }
+        passed:          { type: boolean, nullable: true }
+        issueCount:      { type: integer, nullable: true }
+        submittedAtUtc:  { type: string,  format: date-time, nullable: true }

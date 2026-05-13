@@ -1,334 +1,220 @@
-# clue-cli — Session Resume Doc
+# clue v1 — Session Resume Doc
 
-> **For future-you or a fresh Claude Code window.** Self-contained. Read top to bottom and you'll know exactly what's done, what's next, and how to proceed.
+> Self-contained context. Read top to bottom and you'll know exactly what v1 is, what's done, what's pending, and how to continue.
 
-**Date of this snapshot:** 2026-05-13 (Wed)
-**Status:** Implementation 100% complete. Verified locally end-to-end including a fake-tap `brew install`. Real GitHub publish + real `brew install` is the only step left, blocked on one interactive command from the user (`gh auth login`).
-
----
-
-## TL;DR — what this is
-
-`clue` — a Go CLI + MCP server for the CLUE public API at `https://public.getclue.com/v1`. One binary, two modes:
-
-- **CLI:** `clue assets list`, `clue daily-calculations --from ... --to ...`, etc. — for terminals, scripts, and CI.
-- **MCP:** `clue mcp` — Model Context Protocol server over stdio. Exposes every API endpoint as a structured tool to Claude Code / Claude Desktop. **NOTE: user explicitly disabled the MCP registration on 2026-05-13 because MCP connections drop frequently in their experience. Current integration path: Claude calls `clue` via the Bash tool, not MCP. The MCP code is still in the binary and works fine if re-enabled later.**
-
-The canonical use case driving the design: a CLUE customer has monthly toll-transponder billing + a fleet of equipment and wants to attribute each toll charge to the job (project) the equipment was working on. `clue daily-calculations` + `clue projects list` returns exactly the lookup needed.
+**Snapshot date:** 2026-05-13
+**Status:** v1 rewrite complete on `v1-rewrite` branch. Local builds + tests pass on darwin/linux/windows × amd64/arm64. NOT yet pushed to `clue-cli/cli`; not yet tagged. Server-side user-api PRs live on a local feature branch; not yet pushed. cli-auth.getclue.com infra not yet provisioned.
 
 ---
 
-## Where things live
+## TL;DR — what changed from v0.0.1
 
-| Path | What |
+v0.0.1 was a service-account CLI: HTTP Basic auth → `public.getclue.com/v1`. One shared identity per CLUE org.
+
+v1 is a **per-user** CLI: OAuth 2.1 PKCE (or device-code flow for headless) → Cognito → `api.getclue.com/v3/user/cli/v1/*`. Every command runs as you, inherits your webapp permissions exactly, audits to a dedicated CLI audit trail.
+
+The MCP server is removed (was disabled in v0.0.1 anyway).
+
+---
+
+## Architecture
+
+```
+                                       ┌─────────────────────────────┐
+                                       │  cli-auth.getclue.com (SPA) │
+                                       │  Cognito Hosted UI redirect │
+                                       └──────────────┬──────────────┘
+                                                      │ idToken/refresh
+                                                      ▼
+   clue CLI                                       user-api
+   ┌─────────────────┐                              ┌────────────────────┐
+   │ cmd/clue        │                              │ /cli/device/code   │  ← PR 1
+   │  login          │ ───── PKCE (browser) ─────►  │ /cli/device/poll   │
+   │  login --headless│ ── device flow ────────────►│ /cli/device/verify │
+   │  me, assets, start                             │                    │
+   │                 │                              │ /cli/v1/me         │  ← PR 3
+   │ pkg/clueauth    │ ─── Bearer idToken ────────► │ /cli/v1/assets     │
+   │  Authenticator  │                              │ /cli/v1/openapi.json
+   │  Transport      │                              │                    │
+   │  Storage (kc+file)                             │ + audits to        │
+   │                 │                              │   CliApiCallLog     │ ← PR 2
+   │ pkg/cluesdk     │                              └────────────────────┘
+   │  typed client   │
+   │  retry transport│
+   └─────────────────┘
+```
+
+---
+
+## Locked-in identifiers
+
+| Item | Value |
 |---|---|
-| `~/Code/clue-cli/` | **Master branch, fast-forwarded to all v1 work.** Has all the code, 9 commits. Working tree clean. No remote configured yet. |
-| `/tmp/clue-cli-v1/` | Git worktree on branch `feature/v1-bootstrap`. Same commits as master. **Volatile — `/tmp` clears on reboot.** Treat as a build scratch space, not source of truth. |
-| `/tmp/clue-cli-v1/bin/clue` | Compiled binary (last build was via `make build`). |
-| `/tmp/clue-cli-v1/dist/` | GoReleaser snapshot output: tarballs for darwin/linux × amd64/arm64, checksums, and a generated Formula at `dist/homebrew/Formula/clue.rb`. |
-| `/opt/homebrew/bin/clue` | **Currently installed binary** (a plain `cp` from the worktree, not via brew). Conflicts with future real `brew install` — `rm` it first. |
-| `/tmp/clue-cli-homebrew-tap-local/` | Local fake brew tap used earlier today to prove `brew install` works end-to-end. **Now untapped and uninstalled.** Safe to delete the directory. |
-| `~/.claude/plans/iridescent-snuggling-charm.md` | Original approved plan from earlier today. Reference doc. |
-| `~/.claude/projects/-Users-odedran-Code/memory/project_clue_cli.md` | Cross-session memory note. |
-| `~/.claude/projects/-Users-odedran-Code/memory/reference_clue_cli_tool.md` | Memory note telling future Claude sessions to call `clue` via Bash, not MCP. |
+| Cognito User Pool | `us-east-1_qvch4ui2z` (custom domain `auth.getclue.com`) |
+| CLI App Client ID | `1m59c4kk9jvo16tj6pq87h5oeo` (PKCE, public client, 30d refresh) |
+| API base (prod) | `https://api.getclue.com/v3/user` |
+| Stable contract | `/cli/v1/*` — see `docs/cli-v1-openapi.yaml` |
+| Loopback ports | 8585–8589 (matched on Cognito App Client callbacks) |
 
 ---
 
-## Decisions locked in (don't relitigate)
-
-| Topic | Decision | Why |
-|---|---|---|
-| Language | **Go** | Single static binary, trivial `brew install`, mature MCP SDK, oapi-codegen for typed clients. |
-| Module path | `github.com/clue-cli/cli` | User chose to ship from their existing `clue-cli` GitHub user account (not `getclue` org, not `Clue-Insights` dormant account). |
-| Binary name | `clue` | Short, brand-perfect. |
-| Brew install command | `brew install clue-cli/tap/clue` (or `brew tap clue-cli/tap && brew install clue` after first tap) | Tap-first. **Do not** chase `brew install clue` raw on homebrew-core right now — they reject generic 4-letter names + require ≥75 stars notability. Revisit post-traction as `clue-cli`. |
-| Auth | **OS keychain only** via `zalando/go-keyring`. Env-var override `CLUE_API_USER` + `CLUE_API_PASS`. **No plaintext fallback** — user was explicit about security. | "If lost, someone can really mess up their environment." |
-| Output formats | `table` (default on TTY) / `json` / `ndjson` / `csv`. Curated CSV columns for `assets list`, `daily-calculations`, `projects list` (the toll-critical three). Other 11 resource groups are JSON-only — add curation on demand. | Toll workflow is the canonical demo. |
-| Mutations | Every POST/PATCH command requires `--confirm`. | Safety. |
-| MCP | Code lives in `internal/mcp/server.go`. Auto-derives one tool per leaf cobra command. **Currently NOT registered with Claude Code.** User dislikes MCP connection-drop behavior. Use Bash + CLI instead. | User preference (2026-05-13). |
-| Repo visibility | `clue-cli/cli` → **public** (required for anonymous brew install). `clue-cli/homebrew-tap` → **public** (required for `brew tap`). | Anonymous downloadability. |
-| Version for first release | `v0.0.1` | Pre-1.0, signals "real but early." Promote to v1.0.0 after some real usage. |
-
----
-
-## What's done (the 9 commits on master / feature/v1-bootstrap)
+## Repo layout
 
 ```
-7411b1f feat: clue --version flag alias
-d6f1747 chore: rename module to github.com/clue-cli/cli
-5794348 docs: auto-generated cli reference
-bbb6952 polish: tests, MCP annotations, --verbose request logging
-dadddee feat(m4+m5): GoReleaser, CI, toll-charges recipe
-1141453 feat(m3): MCP server auto-derived from cobra command tree
-7042d87 feat(m1+m2): typed API client + all 14 resource-group CLI commands
-a6dfe75 feat(m0+m1): cobra skeleton + keychain auth
-11bf2cd chore: bootstrap repo
-```
-
-- 38 files, ~2700 lines of Go, ~700 lines of docs
-- All 23 OpenAPI endpoints reachable via CLI commands AND via MCP tools (auto-derived)
-- 14 resource groups: assets, daily-calculations, projects, fleet, timecards, users, inspections, dispatch-requests, faultcodes, vendors, rental-contracts, workorders, part-orders, auth, mcp, version
-- Unit tests pass: `auth/source`, `output/format`, `cli/runner`
-- `go vet ./...` clean
-- `goreleaser build --snapshot --clean` builds all 4 target platforms
-- `goreleaser release --snapshot --clean --skip=publish,validate` produces real tarballs + Formula at `/tmp/clue-cli-v1/dist/`
-- Verified locally: a fake brew tap with file:// URLs installed clue via `brew install clue-cli/tap/clue`. Worked end-to-end. Now uninstalled.
-- Currently `/opt/homebrew/bin/clue` is a manual `cp` of the binary, **NOT brew-managed.** Remove before real brew install.
-
----
-
-## How to use `clue` RIGHT NOW (today, without publishing anything)
-
-The binary is already on PATH. You only need to provide credentials.
-
-```sh
-clue auth login                    # interactive; stores creds in macOS Keychain
-clue auth whoami                   # confirm
-clue assets list --page-size 5
-clue daily-calculations --from 2026-05-01 --to 2026-05-07 --output csv
-```
-
-**From any Claude Code window**, just ask things like:
-
-> "Use clue to list 10 assets and show them as a table."
-> "Use clue daily-calculations to find which projects equipment 12345 worked on last week."
-> "Use clue to pull all open work orders and group them by status."
-
-Claude reads the memory note at `~/.claude/projects/-Users-odedran-Code/memory/reference_clue_cli_tool.md` and knows to call `clue` via Bash. No MCP, no connection issues.
-
----
-
-## The one remaining step: real GitHub publish + real `brew install`
-
-**Why we paused:** I need you authenticated as the `clue-cli` GitHub user before I can create the public repos via `gh repo create`. That's the only interactive thing.
-
-### What you do (in your second iTerm2 window, ~1 minute)
-
-```sh
-gh auth login
-```
-
-Prompts:
-- GitHub.com
-- HTTPS
-- Yes (authenticate Git with your GitHub credentials)
-- Login with a web browser
-- Press Enter → browser opens → **sign in as `clue-cli`** → paste code → authorize
-
-Verify:
-```sh
-gh api user --jq .login
-# Should print: clue-cli
-```
-
-Reply "done" in the Claude session.
-
-### What Claude does after you confirm (autonomous, ~5 min)
-
-1. `gh repo create clue-cli/cli --public --source ~/Code/clue-cli --push` — creates the repo and pushes master.
-2. From `/tmp/clue-cli-v1`: `git push origin feature/v1-bootstrap` so the history is there too.
-3. `gh repo create clue-cli/homebrew-tap --public --description "Homebrew tap for the clue CLI"` — empty repo for the formula.
-4. Tag `v0.0.1` and push it.
-5. From `/tmp/clue-cli-v1` (which is at the same commit as the tag):
-   ```sh
-   GITHUB_TOKEN=$(gh auth token) \
-   HOMEBREW_TAP_GITHUB_TOKEN=$(gh auth token) \
-     goreleaser release --clean
-   ```
-   This builds all 4 platform binaries, creates the GitHub Release at `github.com/clue-cli/cli/releases/v0.0.1`, uploads tarballs as release assets, computes SHA256s, and pushes `Formula/clue.rb` to `clue-cli/homebrew-tap` with real download URLs.
-6. Verify both repos look right.
-
-### What you do after (in any terminal, ~30 sec)
-
-```sh
-rm /opt/homebrew/bin/clue           # remove the manual copy
-brew tap clue-cli/tap
-brew install clue
-clue --version                      # should print: clue 0.0.1
-```
-
-**That's the full real-world flow.** After this, anyone with brew on macOS/Linux can run those same three commands and have working `clue`.
-
----
-
-## If you want to keep iterating without publishing (zero GitHub)
-
-You can already do this. To rebuild and reinstall locally:
-
-```sh
-cd /tmp/clue-cli-v1
-make build                          # produces bin/clue
-cp bin/clue /opt/homebrew/bin/clue  # replace the on-PATH copy
-```
-
-To run the test suite:
-
-```sh
-cd /tmp/clue-cli-v1
-go test ./...
-```
-
-To regenerate the typed API client (after the OpenAPI spec changes):
-
-```sh
-cd /tmp/clue-cli-v1
-# Refresh the vendored spec first if needed:
-curl -s https://public.getclue.com/v1/openapi.json > api/openapi.json
-make gen
-```
-
-To regenerate the CLI reference doc:
-
-```sh
-make docs
-```
-
----
-
-## How the code is organized
-
-```
-~/Code/clue-cli/
-├── cmd/clue/main.go                  # entrypoint; wires MCP serve fn into the cobra tree
+clue-cli/
+├── cmd/clue/main.go                    # 20-line entry point
+├── pkg/
+│   ├── clueauth/                       # PUBLIC importable lib
+│   │   ├── doc.go
+│   │   ├── config.go                   # endpoints + env overrides
+│   │   ├── session.go                  # on-keychain format (versioned JSON)
+│   │   ├── jwt.go                      # unverified claim extraction
+│   │   ├── storage.go                  # keychain + 0600-file fallback
+│   │   ├── pkce.go                     # browser flow (PKCE)
+│   │   ├── device.go                   # /cli/device/* polling
+│   │   ├── refresh.go                  # refresh_token grant
+│   │   ├── transport.go                # Authenticator + http.RoundTripper
+│   │   └── session_test.go
+│   └── cluesdk/                        # PUBLIC importable lib
+│       ├── doc.go
+│       ├── types.go                    # envelopes + domain types + APIError
+│       ├── client.go                   # GetMe, ListAssets
+│       ├── retry.go                    # retrying RoundTripper (GET-only)
+│       └── retry_test.go
 ├── internal/
-│   ├── auth/                         # security-sensitive
-│   │   ├── keyring.go                # zalando/go-keyring wrapper, service = "com.getclue.cli"
-│   │   ├── transport.go              # http.RoundTripper that injects Basic auth + optional verbose dump
-│   │   ├── source.go                 # Resolve(): env first, then keychain
-│   │   └── login.go                  # Prompt() + Verify() against /users?limit=1
-│   ├── apiclient/
-│   │   ├── client.gen.go             # GENERATED by oapi-codegen, do not edit
-│   │   ├── client.go                 # NewForProfile(profile, Options) wrapper
-│   │   └── gen.go                    # //go:generate directive
-│   ├── output/format.go              # table/json/ndjson/csv writers
 │   ├── cli/
-│   │   ├── root.go                   # cobra root, persistent flags, --version
-│   │   ├── auth.go                   # login / logout / whoami / status
-│   │   ├── mcp.go                    # mcp subcommand
-│   │   ├── assets.go                 # 7 commands incl. list w/ curated columns
-│   │   ├── dailycalculations.go      # toll-critical curated columns
-│   │   ├── projects.go               # 3 commands incl. list w/ curated columns
-│   │   ├── other_resources.go        # 11 remaining resource groups (JSON output only)
-│   │   ├── runner.go                 # shared helpers: clientFromFlags, httpError, renderEnvelope, parseTimePtr, etc.
-│   │   └── *_test.go
-│   ├── mcp/server.go                 # walks cobra tree, registers one MCP tool per leaf
-│   └── buildinfo/buildinfo.go        # populated via -ldflags
-├── api/openapi.json                  # vendored spec from public.getclue.com/v1/openapi.json
+│   │   ├── root.go                     # cobra root + persistent flags
+│   │   ├── login.go                    # browser + --headless
+│   │   ├── logout.go
+│   │   ├── me.go
+│   │   ├── assets.go                   # list with curated columns
+│   │   ├── start.go                    # AI copilot bootstrap
+│   │   └── runner.go                   # shared helpers
+│   ├── output/                         # table/json/ndjson/csv writers + curated column helper
+│   └── buildinfo/                      # version stamping (via -ldflags)
 ├── docs/
-│   ├── cli-reference.md              # auto-generated by tools/docgen
-│   └── recipes/toll-charges.md       # canonical use case walkthrough
-├── tools/docgen/main.go              # `make docs` regenerates the CLI reference
-├── .goreleaser.yaml                  # build matrix + brews tap config
-├── .github/workflows/
-│   ├── ci.yml                        # go vet/build/test + stale-codegen check on PR
-│   └── release.yml                   # tag-triggered goreleaser
-├── Makefile                          # build / test / fmt / vet / tidy / gen / docs / run / clean / release-snapshot
-├── go.mod / go.sum                   # module github.com/clue-cli/cli
+│   └── cli-v1-openapi.yaml             # vendored copy of the user-api-served spec
+├── tools/docgen/                       # `make docs` regenerates CLI reference (TODO: regenerate)
+├── .goreleaser.yaml                    # 6 binaries: {darwin,linux,windows} × {amd64,arm64}
+├── .github/workflows/{ci,release}.yml
+├── Makefile
+├── go.mod / go.sum
 ├── README.md
-├── LICENSE                           # MIT
-└── RESUME.md                         # this file
+└── LICENSE
 ```
 
 ---
 
-## Common commands cheatsheet
+## What's done
+
+### Server side (in `/Users/rodrigomendez/Documents/CLUE/SOURCE/USER-API`, branch `feature/CLUE-CLI-V1-cli-surface`)
+
+3 commits, ~1100 lines:
+
+1. **Foundation**: 2 schema migrations (`CliDeviceCode`, `CliApiCallLog`), 3 toolkits (`CliV1Tokens`, `CliV1Response`, `CliV1Auth`), 2 models (`CliDeviceCode`, `CliApiCallLog`).
+2. **Device endpoints**: `POST /cli/device/code`, `GET /cli/device/poll`, `POST /cli/device/verify` + Controller + Route.
+3. **`/cli/v1` surface**: `GET /cli/v1/me`, `GET /cli/v1/assets`, `GET /cli/v1/openapi.json` + `docs/cli-v1-openapi.yaml` + Controller + Route + app.py wiring.
+
+Not yet pushed; review then push as `feature/CLUE-CLI-V1-cli-surface` against `development` and `testing` per the user-api workflow.
+
+### Client side (in `/Users/rodrigomendez/Code/clue-cli`, branch `v1-rewrite`)
+
+All v0 surface deleted. New tree above. Builds clean for all 6 target platforms. Tests pass.
+
+Not yet committed locally. Not yet pushed. v0.0.1 tag still exists on `master` and in the brew tap; **kill before v1.0.0 tag**.
+
+### AWS
+
+`clue-cli` Cognito App Client created in pool `us-east-1_qvch4ui2z`. ID: `1m59c4kk9jvo16tj6pq87h5oeo`. PKCE-only, no secret, 30d refresh, callbacks for loopback 8585–8589 + `cli-auth.getclue.com/callback`.
+
+---
+
+## What's NOT yet done
+
+### Infrastructure (needs explicit ack)
+
+- **`cli-auth.getclue.com`**: S3 + CloudFront + ACM cert in us-east-1 + Route53 record. ~1 day of infra work. Until this exists, `clue login --headless` works server-side but the user has nowhere to go to authorize.
+- **`cli-auth.getclue.com` SPA**: ~200 lines vanilla JS + Cognito SDK. Code can be drafted now and deployed when infra exists.
+
+### Server side
+
+- **PR 4**: remaining `/cli/v1/*` endpoints — `/projects`, `/work-orders`, `/inspections`, `/daily-calculations`. Same shape as `/assets`. ~3-4 days.
+- **Push + review** of the three existing commits.
+- **Apply migrations** to dev → testing → prod databases.
+
+### Client side
+
+- **Push to clue-cli/cli**: `v1-rewrite` branch needs review, then merge to `master`, then tag `v1.0.0`.
+- **Tag + goreleaser run** for v1.0.0. Needs `HOMEBREW_TAP_GITHUB_TOKEN` secret set on the `clue-cli/cli` repo so GitHub Actions can push the formula update automatically. Currently only goreleaser-local works.
+- **Regenerate `docs/cli-reference.md`** via `make docs`.
+- **More tests**: PKCE + device flow happy-path E2E (against a fake auth server), keychain storage round-trip.
+
+### Coordination
+
+- **Pre-flight verify**: Microsoft Entra users in the Walsh pilot need a `phone_number` claim or the `User-Id` header mapping breaks. Confirm before any of those orgs try the CLI.
+- **`v2_test` zappa stage** has the Cognito authorizer commented out — separate fix, not blocking but worth filing.
+
+---
+
+## How to keep iterating
+
+### Build + smoke test locally
 
 ```sh
-# Discovery
-clue --help
-clue --version
-clue assets --help
-clue daily-calculations --help
-
-# Auth (do once)
-clue auth login
-clue auth whoami
-clue auth status
-clue auth logout
-CLUE_API_USER=x CLUE_API_PASS=y clue assets list   # env override
-
-# Reading data
-clue assets list --page-size 50 --output csv > assets.csv
-clue daily-calculations --from 2026-04-01 --to 2026-04-30 --output csv > april.csv
-clue projects list --output json | jq '.data | length'
-clue workorders list --start-time-utc 2026-05-01T00:00:00Z --output ndjson | wc -l
-
-# Per-resource detail
-clue assets properties 12345
-clue assets pm-history 12345
-clue workorders parts 678
-clue workorders invoices 678
-
-# Mutations (require --confirm)
-clue assets create --from-file new-asset.json --confirm
-clue assets update 12345 --from-file changes.json --confirm
-clue users sync --from-file users.json --confirm
-
-# Debug
-clue --verbose assets list           # dumps request/response to stderr, Auth header masked
-
-# MCP (if you ever want to re-enable it)
-claude mcp add -s user clue /opt/homebrew/bin/clue mcp
-claude mcp remove -s user clue
+cd ~/Code/clue-cli
+go build -o bin/clue ./cmd/clue
+./bin/clue --help
+./bin/clue version
 ```
+
+Test the auth flow against a *running local* user-api with `CLUE_API_BASE_URL=http://localhost:5000/user/v2_test`. Use `CLUE_INSECURE_TLS=1` if needed for dev certs.
+
+### Cross-compile spot-check
+
+```sh
+GOOS=windows GOARCH=amd64 go build -o /tmp/clue.exe ./cmd/clue
+GOOS=linux   GOARCH=arm64 go build -o /tmp/clue.lin ./cmd/clue
+GOOS=darwin  GOARCH=arm64 go build -o /tmp/clue.mac ./cmd/clue
+```
+
+### Run tests
+
+```sh
+go test ./...
+go vet ./...
+```
+
+### Tag a release (when ready)
+
+```sh
+gh auth switch -u clue-cli                       # use the clue-cli account, not personal
+git tag v1.0.0 -m "v1.0.0: per-user CLI on /cli/v1"
+git push origin master --tags
+# GitHub Actions runs goreleaser via .github/workflows/release.yml
+```
+
+---
+
+## Decisions log (for future-Rodrigo or future-Claude)
+
+| Decision | Reason |
+|---|---|
+| Wrap user-api, not extend public-API | Permission machinery already exists; re-implementing risks security bugs (cf. CLUE-33988). |
+| `/cli/v1/*` route prefix inside user-api (not new service) | Inherits auth/permissions/rate-limit middleware; less ops surface. |
+| OAuth 2.1 PKCE primary + custom device-code fallback | Cognito doesn't support RFC 8628 natively, but PKCE works with all Cognito auth methods (MFA, SSO). Device flow is a thin wrapper over our own `/cli/device/*` endpoints. |
+| Separate `CliApiCallLog` table | "Separate trail" per project requirement; webapp `ApiCallLog` untouched. |
+| Single-org per user | Matches CLUE data model (one `id_organization` per user record). |
+| Same permissions as webapp | No scope negotiation; CLI inherits user's full role set. |
+| 30-day refresh tokens | Set at the Cognito App Client level — change there, no CLI rebuild needed. |
+| Multi-platform from day 1 | macOS + Linux + Windows × arm64 + amd64. Keychain has fallback for headless Linux. |
+| Hand-written typed client (not oapi-codegen) | Only 2 endpoints today. Move to generation when surface grows past ~6. |
+| Kill v0.0.1 from tap on v1.0.0 ship | Zero external v0 users, clean break. |
 
 ---
 
 ## If something breaks
 
-**`clue: command not found`**
-The binary's not on PATH or `/tmp/clue-cli-v1` got cleared on reboot. Rebuild and reinstall:
-```sh
-cd /tmp/clue-cli-v1 || git worktree add /tmp/clue-cli-v1 feature/v1-bootstrap   # if dir is gone
-make build
-cp /tmp/clue-cli-v1/bin/clue /opt/homebrew/bin/clue
-```
-
-**`Error: 401 unauthorized — run \`clue auth login\``**
-Your keychain entry is missing or wrong. Re-login.
-
-**`Error: no credentials in keychain`**
-Same — run `clue auth login`. Or set env vars `CLUE_API_USER` and `CLUE_API_PASS` for one-off use.
-
-**macOS Keychain pops up asking for permission**
-Click Always Allow the first time. Subsequent reads from the same binary don't prompt.
-
-**You want to redo the brew install dance**
-```sh
-brew uninstall clue 2>/dev/null
-brew untap clue-cli/tap 2>/dev/null
-rm -f /opt/homebrew/bin/clue
-# now you have a clean slate
-```
-
-**The worktree at /tmp got cleared after a reboot**
-The master branch at `~/Code/clue-cli/` has everything — recreate the worktree:
-```sh
-cd /Users/odedran/Code/clue-cli
-git worktree add /tmp/clue-cli-v1 feature/v1-bootstrap
-cd /tmp/clue-cli-v1
-make build
-```
-
----
-
-## Tomorrow / future improvements (deferred, post-v1.0)
-
-| Item | Notes |
-|---|---|
-| Curated CSV columns for the 11 non-toll resource groups | Currently JSON-only. Add as users demand them. |
-| `--all` pagination flag (auto-iterate pages) | For >100-record fetches. Today: shell loop with `--page`. |
-| Submit `clue-cli` to homebrew-core | Wait until ≥75 stars / sustained usage. They'll likely require the formula name to be `clue-cli` (not `clue`). Binary stays `clue`. |
-| Integration tests against a staging CLUE API | Need credentials wired into CI. |
-| `gh secret set HOMEBREW_TAP_GITHUB_TOKEN` with a real PAT | So future releases via GHA can auto-update the tap without local goreleaser runs. Defer until needed. |
-| Make repo private later | After initial public release, switch with `gh repo edit clue-cli/cli --visibility private`. But this breaks anonymous brew install — only do this if you accept users will need a token. |
-
----
-
-## Quick command for a fresh Claude window
-
-If you open a new Claude Code window and want it to pick up: tell Claude something like:
-
-> Read `~/Code/clue-cli/RESUME.md` and tell me the next step.
-
-That doc (this one) has everything Claude needs.
+- **`clue login` succeeds but `clue me` returns UNAUTHENTICATED**: Cognito authorizer at API Gateway level may not be passing the token through. Check zappa stage config + that the CLI app client is in the same pool the authorizer trusts.
+- **`clue login --headless` prints the code but polling never succeeds**: cli-auth.getclue.com isn't deployed yet, OR the user-api's `/cli/device/verify` route isn't merged. Check both.
+- **`clue assets list` returns INTERNAL with "asset_filter_tags"**: User's permission profile may be missing the new tag column; recent migration on a dev/test DB only. Check the user-api migration is applied to the env you're hitting.
+- **Refresh-token loop**: cookies or stale local sessions. `clue logout && clue login` is the reset.

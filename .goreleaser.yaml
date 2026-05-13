@@ -19,13 +19,16 @@ builds:
       - -X github.com/clue-cli/cli/internal/buildinfo.Version={{.Version}}
       - -X github.com/clue-cli/cli/internal/buildinfo.Commit={{.ShortCommit}}
       - -X github.com/clue-cli/cli/internal/buildinfo.Date={{.Date}}
-    goos: [darwin, linux]
+    goos: [darwin, linux, windows]
     goarch: [amd64, arm64]
 
 archives:
   - id: clue
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     files:
       - README.md
       - LICENSE

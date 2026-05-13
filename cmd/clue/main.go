@@ -1,19 +1,21 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/clue-cli/cli/internal/cli"
-	"github.com/clue-cli/cli/internal/mcp"
 )
 
 func main() {
-	// Wire the MCP server into the CLI tree at startup. Done here (not in
-	// internal/cli) to avoid an import cycle between cli ↔ mcp.
-	cli.SetMcpServeFn(mcp.Serve)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
 
-	if err := cli.NewRootCmd().Execute(); err != nil {
+	root := cli.NewRootCmd()
+	if err := root.ExecuteContext(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}

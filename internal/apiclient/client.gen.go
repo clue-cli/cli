@@ -295,7 +295,7 @@ type Asset1 struct {
 	Connectivity *string `json:"connectivity,omitempty"`
 
 	// CreatedUTC Date the record was created.
-	CreatedUTC *time.Time `json:"createdUTC,omitempty"`
+	CreatedUTC *string `json:"createdUTC,omitempty"`
 
 	// Department Name of organization department.
 	Department *string `json:"department,omitempty"`
@@ -316,7 +316,7 @@ type Asset1 struct {
 	HourMeter interface{} `json:"hourMeter,omitempty"`
 
 	// HourMeterUTC Timestamp of latest known engine hour meter.
-	HourMeterUTC *time.Time `json:"hourMeterUTC,omitempty"`
+	HourMeterUTC *string `json:"hourMeterUTC,omitempty"`
 
 	// IdEquipment The id of the equipment record.
 	IdEquipment *int `json:"idEquipment,omitempty"`
@@ -340,10 +340,10 @@ type Asset1 struct {
 	LastSeenLong interface{} `json:"lastSeenLong,omitempty"`
 
 	// LastSeenUTC Timestamp of last known GPS location.
-	LastSeenUTC *time.Time `json:"lastSeenUTC,omitempty"`
+	LastSeenUTC *string `json:"lastSeenUTC,omitempty"`
 
 	// LastUpdatedUTC Last update to equipment record.
-	LastUpdatedUTC *time.Time `json:"lastUpdatedUTC,omitempty"`
+	LastUpdatedUTC *string `json:"lastUpdatedUTC,omitempty"`
 
 	// LinkedUser The id of the user linked to this asset.
 	LinkedUser *int `json:"linkedUser,omitempty"`
@@ -364,7 +364,7 @@ type Asset1 struct {
 	OdometerUOM *string `json:"odometerUOM,omitempty"`
 
 	// OdometerUTC Timestamp of latest known odometer reading.
-	OdometerUTC *time.Time `json:"odometerUTC,omitempty"`
+	OdometerUTC *string `json:"odometerUTC,omitempty"`
 
 	// OperationalStatus Operational status of the equipment.
 	OperationalStatus *string `json:"operationalStatus,omitempty"`
@@ -892,7 +892,7 @@ type FaultCode struct {
 	CodeIdentifier *string `json:"codeIdentifier,omitempty"`
 
 	// CreatedUTC Timestamp of fault code time
-	CreatedUTC *time.Time `json:"createdUTC,omitempty"`
+	CreatedUTC *string `json:"createdUTC,omitempty"`
 
 	// Description Description provided by OEM
 	Description *string `json:"description,omitempty"`
@@ -901,7 +901,7 @@ type FaultCode struct {
 	DismissedByUser *int `json:"dismissedByUser,omitempty"`
 
 	// DismissedUTC Timestamp when fault code was dismissed
-	DismissedUTC *time.Time `json:"dismissedUTC,omitempty"`
+	DismissedUTC *string `json:"dismissedUTC,omitempty"`
 
 	// Eid Caterpillar specific fault code data
 	Eid *int `json:"eid,omitempty"`
@@ -985,10 +985,10 @@ type FleetRecord struct {
 	LastKnownStatus *string `json:"LastKnownStatus,omitempty"`
 
 	// LastLocationUTC Last location timestamp
-	LastLocationUTC *time.Time `json:"LastLocationUTC,omitempty"`
+	LastLocationUTC *string `json:"LastLocationUTC,omitempty"`
 
 	// LastReportedUTC Last reported timestamp
-	LastReportedUTC *time.Time `json:"LastReportedUTC,omitempty"`
+	LastReportedUTC *string `json:"LastReportedUTC,omitempty"`
 
 	// Latitude Last known latitude
 	Latitude *float32 `json:"Latitude,omitempty"`
@@ -1363,10 +1363,10 @@ type PartOrderResponse struct {
 	CurrencyCode *string `json:"currencyCode,omitempty"`
 
 	// DeliveryScheduleLocalDatetime Scheduled delivery time (local timezone)
-	DeliveryScheduleLocalDatetime *time.Time `json:"deliveryScheduleLocalDatetime,omitempty"`
+	DeliveryScheduleLocalDatetime *string `json:"deliveryScheduleLocalDatetime,omitempty"`
 
 	// DeliverySchedulePickupLocalDatetime Scheduled pickup time (local timezone)
-	DeliverySchedulePickupLocalDatetime *time.Time `json:"deliverySchedulePickupLocalDatetime,omitempty"`
+	DeliverySchedulePickupLocalDatetime *string `json:"deliverySchedulePickupLocalDatetime,omitempty"`
 
 	// DocumentNumber Vendor document number
 	DocumentNumber *string `json:"documentNumber,omitempty"`
@@ -1411,10 +1411,10 @@ type PartOrderUpdateRequest struct {
 	CurrencyCode string `json:"currencyCode"`
 
 	// DeliveryScheduleLocalDatetime Scheduled delivery time (local timezone)
-	DeliveryScheduleLocalDatetime *time.Time `json:"deliveryScheduleLocalDatetime,omitempty"`
+	DeliveryScheduleLocalDatetime *string `json:"deliveryScheduleLocalDatetime,omitempty"`
 
 	// DeliverySchedulePickupLocalDatetime Scheduled pickup time (local timezone)
-	DeliverySchedulePickupLocalDatetime *time.Time `json:"deliverySchedulePickupLocalDatetime,omitempty"`
+	DeliverySchedulePickupLocalDatetime *string `json:"deliverySchedulePickupLocalDatetime,omitempty"`
 
 	// DocumentNumber Vendor document number
 	DocumentNumber *string `json:"documentNumber,omitempty"`
@@ -1645,7 +1645,7 @@ type RentalContract struct {
 	ContractNumber *string `json:"contractNumber,omitempty"`
 
 	// CreatedUTC The timestamp when the record was created
-	CreatedUTC *time.Time `json:"createdUTC,omitempty"`
+	CreatedUTC *string `json:"createdUTC,omitempty"`
 
 	// IdRentalContract The id of the rental contract object
 	IdRentalContract *int `json:"idRentalContract,omitempty"`
@@ -1687,7 +1687,7 @@ type RentalEquipment struct {
 	CreatedByUser *int `json:"createdByUser,omitempty"`
 
 	// CreatedUTC The timestamp when the record was created
-	CreatedUTC *time.Time `json:"createdUTC,omitempty"`
+	CreatedUTC *string `json:"createdUTC,omitempty"`
 
 	// DailyRentalRate The daily rental rate
 	DailyRentalRate *float32 `json:"dailyRentalRate,omitempty"`
@@ -1705,7 +1705,7 @@ type RentalEquipment struct {
 	IdVendor *int `json:"idVendor,omitempty"`
 
 	// LastUpdatedUTC The timestamp when the record was last updated
-	LastUpdatedUTC *time.Time `json:"lastUpdatedUTC,omitempty"`
+	LastUpdatedUTC *string `json:"lastUpdatedUTC,omitempty"`
 
 	// Model The model of the asset
 	Model *string `json:"model,omitempty"`

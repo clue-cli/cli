@@ -27,6 +27,7 @@ Claude Desktop, or any other MCP-aware client.`,
 	cmd.PersistentFlags().String("base-url", "", "Override API base URL (default: https://public.getclue.com/v1)")
 	cmd.PersistentFlags().BoolP("verbose", "v", false, "Verbose request/response logging to stderr")
 
+	cmd.AddCommand(newStartCmd())
 	cmd.AddCommand(newVersionCmd())
 	cmd.AddCommand(newAuthCmd())
 	cmd.AddCommand(newMcpCmd())

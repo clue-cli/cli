@@ -63,8 +63,21 @@ func registerTree(s *mcpsrv.MCPServer, cmd *cobra.Command, path []string) {
 func registerLeaf(s *mcpsrv.MCPServer, cmd *cobra.Command, path []string) {
 	name := strings.Join(path, ".")
 
+	// Annotation heuristics: any command that requires --confirm is a write
+	// (POST or PATCH), so it's destructive and not read-only. Everything else
+	// is a GET — read-only, idempotent. All tools touch the external CLUE API,
+	// so openWorld is true for everything.
+	isWrite := cmd.Flag("confirm") != nil
+	readOnly := !isWrite
+	destructive := isWrite
+	idempotent := !isWrite
+
 	opts := []mcppkg.ToolOption{
 		mcppkg.WithDescription(toolDescription(cmd)),
+		mcppkg.WithReadOnlyHintAnnotation(readOnly),
+		mcppkg.WithDestructiveHintAnnotation(destructive),
+		mcppkg.WithIdempotentHintAnnotation(idempotent),
+		mcppkg.WithOpenWorldHintAnnotation(true),
 	}
 
 	// Positional placeholders parsed from cobra.Command.Use.

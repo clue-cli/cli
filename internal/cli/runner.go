@@ -29,11 +29,17 @@ func parseTimePtr(s string) (*time.Time, error) {
 }
 
 // clientFromFlags resolves credentials + base URL from the cobra flag set and
-// returns a ready-to-use API client.
+// returns a ready-to-use API client. Honors the global --verbose flag by
+// piping request/response logs to stderr.
 func clientFromFlags(cmd *cobra.Command) (*apiclient.ClientWithResponses, error) {
 	profile, _ := cmd.Flags().GetString("profile")
 	baseURL, _ := cmd.Flags().GetString("base-url")
-	return apiclient.NewForProfile(profile, baseURL)
+	verbose, _ := cmd.Flags().GetBool("verbose")
+	opts := apiclient.Options{BaseURLOverride: baseURL}
+	if verbose {
+		opts.VerboseTo = cmd.ErrOrStderr()
+	}
+	return apiclient.NewForProfile(profile, opts)
 }
 
 // outputFormat resolves the --output flag against the actual stdout writer.

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/getclue/clue-cli/internal/auth"
+	"github.com/clue-cli/cli/internal/auth"
 )
 
 // Options shape NewForProfile's behavior beyond the bare profile lookup.

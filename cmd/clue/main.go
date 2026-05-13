@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/getclue/clue-cli/internal/cli"
-	"github.com/getclue/clue-cli/internal/mcp"
+	"github.com/clue-cli/cli/internal/cli"
+	"github.com/clue-cli/cli/internal/mcp"
 )
 
 func main() {

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/getclue/clue-cli/internal/buildinfo"
-	"github.com/getclue/clue-cli/internal/cli"
+	"github.com/clue-cli/cli/internal/buildinfo"
+	"github.com/clue-cli/cli/internal/cli"
 	mcppkg "github.com/mark3labs/mcp-go/mcp"
 	mcpsrv "github.com/mark3labs/mcp-go/server"
 	"github.com/spf13/cobra"

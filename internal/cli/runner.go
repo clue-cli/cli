@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getclue/clue-cli/internal/apiclient"
-	"github.com/getclue/clue-cli/internal/output"
+	"github.com/clue-cli/cli/internal/apiclient"
+	"github.com/clue-cli/cli/internal/output"
 	"github.com/spf13/cobra"
 )
 

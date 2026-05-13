@@ -16,9 +16,9 @@ builds:
       - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/getclue/clue-cli/internal/buildinfo.Version={{.Version}}
-      - -X github.com/getclue/clue-cli/internal/buildinfo.Commit={{.ShortCommit}}
-      - -X github.com/getclue/clue-cli/internal/buildinfo.Date={{.Date}}
+      - -X github.com/clue-cli/cli/internal/buildinfo.Version={{.Version}}
+      - -X github.com/clue-cli/cli/internal/buildinfo.Commit={{.ShortCommit}}
+      - -X github.com/clue-cli/cli/internal/buildinfo.Date={{.Date}}
     goos: [darwin, linux]
     goarch: [amd64, arm64]
 
@@ -48,7 +48,7 @@ changelog:
 brews:
   - name: clue
     repository:
-      owner: getclue
+      owner: clue-cli
       name: homebrew-tap
       branch: main
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
@@ -57,7 +57,7 @@ brews:
       name: clue-release-bot
       email: noreply@getclue.com
     commit_msg_template: "Brew formula update for {{ .ProjectName }} version {{ .Tag }}"
-    homepage: "https://github.com/getclue/clue-cli"
+    homepage: "https://github.com/clue-cli/cli"
     description: "Official CLI and MCP server for the CLUE public API"
     license: "MIT"
     install: |

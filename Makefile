@@ -1,7 +1,7 @@
 .PHONY: all build test fmt vet tidy run install clean release-snapshot docs
 
 BINARY := clue
-PKG    := github.com/getclue/clue-cli
+PKG    := github.com/clue-cli/cli
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)

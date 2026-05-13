@@ -24,7 +24,7 @@ There are two ways to do this with the `clue` tool: inside Claude Code (MCP), or
 Install the MCP server once per machine:
 
 ```sh
-brew install getclue/tap/clue       # binary on $PATH
+brew install clue-cli/tap/clue       # binary on $PATH
 clue auth login                     # stores creds in OS keychain
 claude mcp add clue -- clue mcp     # makes the tools available to Claude
 ```

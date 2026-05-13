@@ -1,4 +1,4 @@
-module github.com/getclue/clue-cli
+module github.com/clue-cli/cli
 
 go 1.26
 

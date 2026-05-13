@@ -3,7 +3,7 @@ package cli
 import (
 	"strconv"
 
-	"github.com/getclue/clue-cli/internal/apiclient"
+	"github.com/clue-cli/cli/internal/apiclient"
 	"github.com/spf13/cobra"
 )
 

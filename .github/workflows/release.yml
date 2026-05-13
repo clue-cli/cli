@@ -27,7 +27,7 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # PAT with repo scope for the getclue/homebrew-tap repository.
+          # PAT with repo scope for the clue-cli/homebrew-tap repository.
           # Create at https://github.com/settings/tokens, then add it as
           # a repository secret named HOMEBREW_TAP_GITHUB_TOKEN.
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}

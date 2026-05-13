@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 
-	"github.com/getclue/clue-cli/internal/auth"
+	"github.com/clue-cli/cli/internal/auth"
 	"github.com/spf13/cobra"
 )
 

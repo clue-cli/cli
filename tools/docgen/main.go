@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/getclue/clue-cli/internal/cli"
+	"github.com/clue-cli/cli/internal/cli"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

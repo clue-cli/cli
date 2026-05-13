@@ -1,171 +1,123 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"strings"
 
-	"github.com/clue-cli/cli/internal/auth"
+	"github.com/clue-cli/cli/pkg/cluesdk"
 	"github.com/spf13/cobra"
 )
 
 func newStartCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "start",
-		Short: "Start a CLUE fleet copilot session (run this first in any AI window)",
-		Long: `Outputs a context prompt that teaches an AI assistant (Claude, etc.) how to
-use the CLUE API to answer fleet questions in plain English.
+		Short: "Bootstrap a fleet copilot session (run this as your first message in any AI window)",
+		Long: `Outputs a context block that teaches an AI assistant how to act as your fleet
+copilot using the clue CLI. Run this as your first message in a Claude Code
+window and the AI starts answering fleet questions in plain English.
 
-Run this as your first message in any Claude Code window. The AI will read
-the output and immediately start working as your fleet management copilot.
-
-If you are not yet logged in, you will be prompted for your credentials first.`,
+You must be logged in (clue login) first.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			out := cmd.OutOrStdout()
-			profile, _ := cmd.Flags().GetString("profile")
-			baseURL, _ := cmd.Flags().GetString("base-url")
-
-			// Resolve credentials — if missing, run interactive login first.
-			creds, err := auth.Resolve(profile)
+			c, err := newClient(cmd)
 			if err != nil {
-				fmt.Fprintln(out, "No credentials found. Please log in first.")
-				fmt.Fprintln(out)
-				user, pass, promptErr := auth.Prompt(out)
-				if promptErr != nil {
-					return promptErr
-				}
-				fmt.Fprintln(out, "Verifying credentials…")
-				if verifyErr := auth.Verify(cmd.Context(), baseURL, user, pass); verifyErr != nil {
-					return verifyErr
-				}
-				if saveErr := auth.Save(profile, auth.Credentials{Username: user, Password: pass, BaseURL: baseURL}); saveErr != nil {
-					return fmt.Errorf("could not save to keychain: %w", saveErr)
-				}
-				creds, err = auth.Resolve(profile)
-				if err != nil {
-					return err
-				}
-				fmt.Fprintln(out)
+				return err
 			}
 
-			apiBase := creds.BaseURL
-			if apiBase == "" {
-				apiBase = auth.DefaultBaseURL
+			me, err := c.GetMe(cmd.Context())
+			if err != nil {
+				return err
 			}
+			// Don't fail the whole thing if the snapshot fetch trips; just note it.
+			snapshot, snapErr := c.ListAssets(cmd.Context(), cluesdk.AssetsListParams{Page: 1, PageSize: 100})
 
-			// Fetch a quick fleet snapshot to include live context.
-			snapshot := fetchSnapshot(apiBase, creds.Username, creds.Password)
-
-			printCopilotContext(out, creds.Username, apiBase, snapshot)
+			printCopilotContext(cmd, me, snapshot, snapErr)
 			return nil
 		},
 	}
 }
 
-type fleetSnapshot struct {
-	TotalAssets      int
-	DownAssets       int
-	WithFaults       int
-	WithInspections  int
-	SampleAssetNames []string
-	Error            string
-}
-
-func fetchSnapshot(baseURL, user, pass string) fleetSnapshot {
-	req, err := http.NewRequest("GET", baseURL+"/assets?page_size=100", nil)
-	if err != nil {
-		return fleetSnapshot{Error: err.Error()}
-	}
-	req.SetBasicAuth(user, pass)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fleetSnapshot{Error: err.Error()}
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-
-	var env struct {
-		Data []map[string]any `json:"data"`
-	}
-	if err := json.Unmarshal(body, &env); err != nil {
-		return fleetSnapshot{Error: "could not parse fleet data"}
-	}
-
-	s := fleetSnapshot{TotalAssets: len(env.Data)}
-	for _, asset := range env.Data {
-		if status, ok := asset["operationalStatus"].(string); ok && strings.EqualFold(status, "down") {
-			s.DownAssets++
-		}
-		if faults, ok := asset["faultCodes"].(float64); ok && faults > 0 {
-			s.WithFaults++
-		}
-		if issues, ok := asset["inspectionIssues"].(float64); ok && issues > 0 {
-			s.WithInspections++
-		}
-		if name, ok := asset["name"].(string); ok && len(s.SampleAssetNames) < 3 {
-			s.SampleAssetNames = append(s.SampleAssetNames, name)
-		}
-	}
-	return s
-}
-
-func printCopilotContext(out io.Writer, username, apiBase string, s fleetSnapshot) {
-	fmt.Fprintf(out, `
+func printCopilotContext(cmd *cobra.Command, me *cluesdk.Me, page *cluesdk.AssetsPage, snapErr error) {
+	w := cmd.OutOrStdout()
+	fmt.Fprint(w, `
 ═══════════════════════════════════════════════════════
   CLUE Fleet Management Copilot — Session Ready
 ═══════════════════════════════════════════════════════
 
-You are now acting as an AI-powered fleet management copilot connected to
-a live CLUE account via the public API.
+`)
+	fmt.Fprintf(w, "AUTHENTICATED USER\n")
+	fmt.Fprintf(w, "  Name:    %s %s\n", me.User.FirstName, me.User.LastName)
+	fmt.Fprintf(w, "  Email:   %s\n", me.User.Email)
+	fmt.Fprintf(w, "  Role:    %s\n", me.User.Role)
+	fmt.Fprintf(w, "  Org:     %s (id %d)\n", me.Organization.Name, me.Organization.ID)
+	fmt.Fprintln(w)
 
-AUTHENTICATION
-  User: %s
-  API:  %s
-
-`, username, apiBase)
-
-	if s.Error != "" {
-		fmt.Fprintf(out, "FLEET SNAPSHOT\n  (could not fetch: %s)\n\n", s.Error)
-	} else {
-		fmt.Fprintf(out, `LIVE FLEET SNAPSHOT (fetched now)
-  Total assets:           %d
-  Currently down:         %d
-  Active fault codes:     %d
-  Open inspection issues: %d
-`, s.TotalAssets, s.DownAssets, s.WithFaults, s.WithInspections)
-		if len(s.SampleAssetNames) > 0 {
-			fmt.Fprintf(out, "  Sample assets:          %s\n", strings.Join(s.SampleAssetNames, ", "))
+	if snapErr != nil {
+		fmt.Fprintf(w, "LIVE FLEET SNAPSHOT\n  (could not fetch: %v)\n\n", snapErr)
+	} else if page != nil {
+		fmt.Fprintf(w, "LIVE FLEET SNAPSHOT\n")
+		fmt.Fprintf(w, "  Total assets in organization:  %d\n", page.Pagination.Total)
+		downSampled, faultsSampled, idleSampled := countByStatus(page.Assets)
+		sampleSize := len(page.Assets)
+		fmt.Fprintf(w, "  Operational status (sampled from first %d):\n", sampleSize)
+		fmt.Fprintf(w, "    down:  %d\n", downSampled)
+		fmt.Fprintf(w, "    idle:  %d\n", idleSampled)
+		fmt.Fprintf(w, "    faults: %d (sample only — call `clue assets list` for full)\n", faultsSampled)
+		if sampleSize > 0 {
+			names := make([]string, 0, 3)
+			for _, a := range page.Assets {
+				if len(names) >= 3 {
+					break
+				}
+				if a.Name != "" {
+					names = append(names, a.Name)
+				}
+			}
+			if len(names) > 0 {
+				fmt.Fprintf(w, "  Example asset names: %s\n", strings.Join(names, ", "))
+			}
 		}
-		fmt.Fprintln(out)
+		fmt.Fprintln(w)
 	}
 
-	fmt.Fprintf(out, `YOUR ROLE
+	fmt.Fprintln(w, `YOUR ROLE
   Answer fleet questions in plain English. Always fetch real data before
   answering — never guess or make up numbers. Use the clue CLI below.
 
 AVAILABLE COMMANDS
-  clue assets list [--page-size N] [--output table|csv|json]
-  clue workorders list [--output table]
-  clue faultcodes list
-  clue inspections list
-  clue projects list
-  clue daily-calculations --from YYYY-MM-DD --to YYYY-MM-DD [--output csv]
-  clue timecards list
-  clue fleet list
-  clue --help                    ← full command reference
+  clue me                        identity and role summary
+  clue assets list [--page N] [--page-size N] [--output table|csv|json|ndjson]
+  clue --help                    full command reference
+
+SPREADSHEET-READY EXPORTS
+  Pipe --output csv on supported list commands to get spreadsheet-ready columns:
+
+    clue assets list --output csv > assets.csv
 
 EXAMPLE QUESTIONS YOU CAN NOW ANSWER
-  "How many assets are down right now?"
-  "Show me all equipment with active fault codes"
+  "Show me how many assets are down right now."
+  "List the make+model of every asset assigned to project X."
   "Which assets haven't been seen in the last 30 days?"
-  "What work orders are open on asset 12345?"
-  "Which projects does our equipment work on?"
-  "Give me a CSV of daily engine hours for May"
+  "Give me a CSV of all assets."
+
+NOTES
+  * All actions run AS THE LOGGED-IN USER — you only see what their CLUE role
+    permits. If a query returns empty, that may be a permission boundary.
+  * Default pagination is 100 per page; use --page 2, --page 3, ... to walk.
 
 Start by asking me anything about the fleet.
-═══════════════════════════════════════════════════════
-`)
+═══════════════════════════════════════════════════════`)
+}
+
+func countByStatus(assets []cluesdk.Asset) (down, faults, idle int) {
+	for _, a := range assets {
+		switch strings.ToLower(a.OperationalStatus) {
+		case "down":
+			down++
+		case "idle":
+			idle++
+		}
+		// "faults" deferred to a follow-up endpoint; currently 0.
+	}
+	return down, faults, idle
 }

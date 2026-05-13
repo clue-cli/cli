@@ -1,57 +1,107 @@
 # clue
 
-Official command-line interface and Model Context Protocol (MCP) server for the [CLUE](https://getclue.com) public API.
+Official command-line interface for the [CLUE](https://getclue.com) fleet management platform.
 
-One binary, two surfaces:
+You authenticate as **yourself** with your CLUE account (password or SSO — same auth your webapp uses). Every command runs under your identity, scoped by the same roles and permissions you have in the webapp. There are no shared service-account secrets, no separate API keys to provision per user.
 
-- **CLI** — run `clue assets list`, `clue daily-calculations --from 2026-05-01 --to 2026-05-31`, etc. from your terminal or scripts.
-- **MCP server** — run `clue mcp` to expose every API endpoint as a structured tool inside Claude Code, Claude Desktop, or any MCP client. Ask the model to do multi-step work over your CLUE data and it calls the API directly.
+```sh
+clue login                                    # browser flow (PKCE)
+clue login --headless                         # SSH / containers / CI
+clue me                                       # who am I?
+clue assets list --output csv > assets.csv    # spreadsheet export
+clue start                                    # AI copilot bootstrap
+```
 
 ## Install
+
+### macOS & Linux
 
 ```sh
 brew install clue-cli/tap/clue
 ```
 
-After Homebrew has added the tap once, future installs and upgrades work as `brew install clue` / `brew upgrade clue` from any machine that has tapped `clue-cli/tap`.
+After the first tap, future installs/upgrades work as plain `brew install clue` / `brew upgrade clue` on any machine that has tapped `clue-cli/tap`.
 
-> **Why a tap, not raw `brew install clue`?** Submitting a generic four-letter name to `homebrew-core` requires meeting their notability bar (≥75 stars, sustained traction) *and* would almost certainly be renamed to `clue-cli` to satisfy their no-generic-names policy. The tap install works the same day this repo goes public and is the standard pattern (`stripe`, `flyctl`, `supabase`, `railway`, `vercel` all ship this way). We may submit `clue-cli` to homebrew-core later as a second install option.
+### Windows
+
+Download the latest `clue_<version>_windows_amd64.zip` (or `arm64`) from the [Releases](https://github.com/clue-cli/cli/releases) page, unzip, and put `clue.exe` somewhere on your `%PATH%`.
+
+### Manual / other Unix
+
+Binaries for `darwin/{amd64,arm64}`, `linux/{amd64,arm64}`, `windows/{amd64,arm64}` are attached to each [GitHub Release](https://github.com/clue-cli/cli/releases).
 
 ## Authenticate
 
-```sh
-clue auth login
-```
+The CLI uses CLUE's Cognito user pool, the same one the webapp uses. Two flows:
 
-Credentials are stored in your OS keychain (macOS Keychain, Linux Secret Service, Windows Credential Manager). They are never written to disk in plaintext. For CI or sandboxed environments, set `CLUE_API_USER` and `CLUE_API_PASS` env vars instead — these take precedence over the keychain.
-
-## Use as a CLI
+### Browser (desktop)
 
 ```sh
-clue assets list --output table
-clue daily-calculations --from 2026-05-01 --to 2026-05-31 --output csv > may-locations.csv
-clue workorders list --status open --output json | jq '.[] | .id_wo'
+clue login
 ```
 
-Every command supports `--output table|json|ndjson|csv`. Table is the default on a TTY; `ndjson` is the default when piped.
+Opens `https://auth.getclue.com` in your default browser, catches the result on a loopback listener, and stores the session in your OS keychain (macOS Keychain, Windows Credential Manager, Linux Secret Service). Works with passwords, MFA, and federated SSO (e.g. Microsoft Entra) — whatever your organization has configured.
 
-## Use as an MCP server
-
-Add to Claude Code:
+### Headless (SSH, containers, CI)
 
 ```sh
-claude mcp add clue -- clue mcp
+clue login --headless
 ```
 
-Then ask Claude things like:
+Prints a short code. You go to `https://cli-auth.getclue.com` on any device, log in, enter the code — and the CLI continues. No browser required on the host running `clue`.
 
-> Here's our April toll-transponder billing (`tolls.xlsx`) and our fleet list. For each asset that incurred tolls, look up where it was working each day in April using CLUE, then produce a per-job breakdown of toll costs.
+### Storage
 
-Claude calls the `assets.list`, `dailycalculations.get`, and related MCP tools directly and returns structured results.
+Sessions live in your OS keychain when one is available, or in `$XDG_CONFIG_HOME/clue/<profile>.json` (mode `0600`) when there's no keyring daemon (typical for Linux containers). Use `--profile NAME` if you maintain multiple CLUE identities on one machine.
 
-## API access
+## Use
 
-You need API credentials from CLUE. Contact your account team or email `support@getclue.com` to request access.
+Every list endpoint supports `--output table|json|ndjson|csv`. Table is the default on a TTY; ndjson is the default when piped.
+
+```sh
+clue me
+clue assets list
+clue assets list --page-size 1000 --output csv > all-assets.csv
+clue assets list --output json | jq '.data[] | select(.operationalStatus == "down") | .name'
+```
+
+Use `clue --help` or `clue <command> --help` for the full reference.
+
+## AI copilot
+
+```sh
+clue start
+```
+
+Emits a context block — a snapshot of who you are, your organization, sampled fleet stats, and a documented command reference — designed to be pasted as the first message in a Claude Code session. Claude reads it and immediately starts answering plain-English fleet questions, calling `clue` via the Bash tool to fetch real data.
+
+## API contract
+
+The CLI calls `https://api.getclue.com/v3/user/cli/v1/*`. The full OpenAPI 3.1 spec is in [docs/cli-v1-openapi.yaml](docs/cli-v1-openapi.yaml). Pin against it if you're building your own agent in any language — the contract is stable.
+
+Each response includes a `requestId` (also echoed in `X-Request-Id`) for support correlation. Every call your CLI makes is recorded in CLUE's CLI audit log against your user identity.
+
+## Configuration
+
+| Env var | Default | Purpose |
+|---|---|---|
+| `CLUE_PROFILE` | `default` | Keychain account / profile name |
+| `CLUE_API_BASE_URL` | `https://api.getclue.com/v3/user` | Override for staging/dev pointing |
+| `CLUE_AUTH_DOMAIN` | `auth.getclue.com` | Override the Cognito Hosted UI host |
+| `CLUE_CLI_CLIENT_ID` | `1m59c4kk9jvo16tj6pq87h5oeo` | Override Cognito App Client ID |
+| `CLUE_DEVICE_NAME` | hostname | What appears in CLUE's audit log for this device |
+| `CLUE_INSECURE_TLS=1` | unset | Skip TLS verification (dev only) |
+
+## Library use
+
+The CLI is built on two public Go packages — import them directly if you're building a custom agent:
+
+```go
+import (
+    "github.com/clue-cli/cli/pkg/clueauth"   // PKCE + device flow, keychain, refresh
+    "github.com/clue-cli/cli/pkg/cluesdk"    // typed client for /cli/v1/*
+)
+```
 
 ## License
 

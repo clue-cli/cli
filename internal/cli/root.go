@@ -1,48 +1,57 @@
+// Package cli is the cobra command tree for the clue binary.
 package cli
 
 import (
 	"github.com/clue-cli/cli/internal/buildinfo"
+	"github.com/clue-cli/cli/pkg/cluesdk"
 	"github.com/spf13/cobra"
 )
 
+// NewRootCmd returns the top-level cobra command. main wires this and Execute()s.
 func NewRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clue",
-		Short: "Official CLI and MCP server for the CLUE public API",
-		Long: `clue is the official command-line interface and Model Context Protocol (MCP)
-server for the CLUE public API (https://public.getclue.com/v1).
+		Short: "Per-user CLI for the CLUE fleet platform",
+		Long: `clue is the official command-line interface for CLUE (https://getclue.com).
 
-Use it as a CLI to query and mutate CLUE data from your terminal, or run
-"clue mcp" to expose every endpoint as a structured tool inside Claude Code,
-Claude Desktop, or any other MCP-aware client.`,
+You authenticate as yourself (via your CLUE Cognito account, with SSO if your
+org uses it), and the CLI calls user-api routes under your identity — your
+roles and permissions are respected exactly as they are in the webapp.
+
+To start: run "clue login" once (or "clue login --headless" on a remote host),
+then commands like "clue me" or "clue assets list" use that session.`,
 		Version:       buildinfo.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	// Use the same line format as `clue version` for --version output.
 	cmd.SetVersionTemplate("clue {{.Version}}\n")
 
-	cmd.PersistentFlags().StringP("output", "o", "", "Output format: table | json | ndjson | csv (default: table on TTY, ndjson when piped)")
-	cmd.PersistentFlags().String("profile", "default", "Credentials profile in the keychain")
-	cmd.PersistentFlags().String("base-url", "", "Override API base URL (default: https://public.getclue.com/v1)")
-	cmd.PersistentFlags().BoolP("verbose", "v", false, "Verbose request/response logging to stderr")
+	cmd.PersistentFlags().String("profile", "default", "Credentials profile name (lets multiple CLUE identities coexist)")
+	cmd.PersistentFlags().StringP("output", "o", "", "Output: table | json | ndjson | csv (default: table on TTY, ndjson when piped)")
+	cmd.PersistentFlags().BoolP("verbose", "v", false, "Verbose request/response logging to stderr (Authorization masked)")
 
+	cmd.AddCommand(newLoginCmd())
+	cmd.AddCommand(newLogoutCmd())
+	cmd.AddCommand(newMeCmd())
+	cmd.AddCommand(newAssetsCmd())
 	cmd.AddCommand(newStartCmd())
 	cmd.AddCommand(newVersionCmd())
-	cmd.AddCommand(newAuthCmd())
-	cmd.AddCommand(newMcpCmd())
-	cmd.AddCommand(newAssetsCmd())
-	cmd.AddCommand(newDailyCalculationsCmd())
-	cmd.AddCommand(newProjectsCmd())
-	cmd.AddCommand(newFleetCmd())
-	cmd.AddCommand(newTimecardsCmd())
-	cmd.AddCommand(newUsersCmd())
-	cmd.AddCommand(newInspectionsCmd())
-	cmd.AddCommand(newDispatchRequestsCmd())
-	cmd.AddCommand(newFaultCodesCmd())
-	cmd.AddCommand(newVendorsCmd())
-	cmd.AddCommand(newRentalContractsCmd())
-	cmd.AddCommand(newWorkOrdersCmd())
-	cmd.AddCommand(newPartOrdersCmd())
+
+	// Make sure the SDK ships our build version in X-Clue-Client-Version.
+	cluesdk.SetClientVersion(buildinfo.Version)
+
 	return cmd
+}
+
+func newVersionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print version, commit and build date",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.Printf("clue %s\n  commit: %s\n  date:   %s\n",
+				buildinfo.Version, buildinfo.Commit, buildinfo.Date)
+			return nil
+		},
+	}
 }

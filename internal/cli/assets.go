@@ -3,314 +3,130 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"os"
+	"time"
 
-	"github.com/clue-cli/cli/internal/apiclient"
+	"github.com/clue-cli/cli/internal/output"
+	"github.com/clue-cli/cli/pkg/cluesdk"
 	"github.com/spf13/cobra"
 )
 
 func newAssetsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "assets",
-		Short: "Work with equipment / asset records",
+		Short: "Equipment / asset operations",
 	}
 	cmd.AddCommand(newAssetsListCmd())
-	cmd.AddCommand(newAssetsGetPropertiesCmd())
-	cmd.AddCommand(newAssetsPMHistoryCmd())
-	cmd.AddCommand(newAssetsBulkPMHistoryCmd())
-	cmd.AddCommand(newAssetsFuelReportCmd())
-	cmd.AddCommand(newAssetsUpdateCmd())
-	cmd.AddCommand(newAssetsCreateCmd())
 	return cmd
 }
 
-var assetsListColumns = []Column{
-	{"idEquipment", "idEquipment"},
-	{"name", "name"},
-	{"serialNumber", "serialNumber"},
-	{"make", "make"},
-	{"model", "model"},
-	{"year", "year"},
-	{"assetType", "assetType"},
-	{"hourMeter", "hourMeter"},
-	{"hourMeterUTC", "hourMeterUTC"},
-	{"odometer", "odometer"},
-	{"odometerUOM", "odometerUOM"},
-	{"lastSeenLat", "lastSeenLat"},
-	{"lastSeenLong", "lastSeenLong"},
-	{"lastSeenUTC", "lastSeenUTC"},
-	{"idProject", "idProject"},
-	{"ownership", "ownership"},
-	{"operationalStatus", "operationalStatus"},
+var assetsListColumns = []output.Column{
+	{Header: "id", Key: "id"},
+	{Header: "name", Key: "name"},
+	{Header: "serialNumber", Key: "serialNumber"},
+	{Header: "make", Key: "make"},
+	{Header: "model", Key: "model"},
+	{Header: "year", Key: "year"},
+	{Header: "assetType", Key: "assetType"},
+	{Header: "ownership", Key: "ownership"},
+	{Header: "operationalStatus", Key: "operationalStatus"},
+	{Header: "hourMeter", Key: "hourMeter"},
+	{Header: "odometer", Key: "odometer"},
+	{Header: "currentProjectId", Key: "currentProjectId"},
+	{Header: "subOrganizationId", Key: "subOrganizationId"},
+	{Header: "lastSeenLat", Key: "lastSeenLat"},
+	{Header: "lastSeenLong", Key: "lastSeenLong"},
+	{Header: "lastSeenUtc", Key: "lastSeenUtc"},
 }
 
 func newAssetsListCmd() *cobra.Command {
-	var idEquipment, startUTC, endUTC string
-	var pageNumber, pageSize int
+	var page, pageSize int
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List equipment / assets",
-		Long: `Lists assets from /assets. Output columns are curated for spreadsheet
-import in --output csv mode. Use --output json for the full response with
-all available fields.`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := clientFromFlags(cmd)
-			if err != nil {
-				return err
-			}
-			params := &apiclient.GetAssetsParams{}
-			if idEquipment != "" {
-				params.IdEquipment = &idEquipment
-			}
-			if startUTC != "" {
-				params.StartTimeUtc = &startUTC
-			}
-			if endUTC != "" {
-				params.EndTimeUtc = &endUTC
-			}
-			if pageNumber > 0 {
-				params.PageNumber = &pageNumber
-			}
-			if pageSize > 0 {
-				params.PageSize = &pageSize
-			}
-			resp, err := c.GetAssetsWithResponse(cmd.Context(), params)
-			if err != nil {
-				return err
-			}
-			if err := httpError(resp.HTTPResponse, resp.Body); err != nil {
-				return err
-			}
-			return renderEnvelope(cmd, resp.Body, assetsListColumns)
-		},
-	}
-	cmd.Flags().StringVar(&idEquipment, "id", "", "Comma-separated list of equipment IDs to filter on")
-	cmd.Flags().StringVar(&startUTC, "start-time-utc", "", "Only assets updated at or after this UTC timestamp")
-	cmd.Flags().StringVar(&endUTC, "end-time-utc", "", "Only assets updated at or before this UTC timestamp")
-	cmd.Flags().IntVar(&pageNumber, "page", 0, "Page number (default 1)")
-	cmd.Flags().IntVar(&pageSize, "page-size", 0, "Items per page (default 100, max 1000)")
-	return cmd
-}
-
-func newAssetsGetPropertiesCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "properties <idEquipment>",
-		Short: "Show equipment-properties for a single asset",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := parseInt(args[0], "idEquipment")
-			if err != nil {
-				return err
-			}
-			c, err := clientFromFlags(cmd)
-			if err != nil {
-				return err
-			}
-			resp, err := c.GetAssetsIdEquipmentPropertiesWithResponse(cmd.Context(), id)
-			if err != nil {
-				return err
-			}
-			if err := httpError(resp.HTTPResponse, resp.Body); err != nil {
-				return err
-			}
-			return renderEnvelope(cmd, resp.Body, nil)
-		},
-	}
-}
-
-func newAssetsPMHistoryCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "pm-history <idEquipment>",
-		Short: "PM items with status and reset history for a single asset",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := parseInt(args[0], "idEquipment")
-			if err != nil {
-				return err
-			}
-			c, err := clientFromFlags(cmd)
-			if err != nil {
-				return err
-			}
-			resp, err := c.GetAssetsIdEquipmentPmHistoryWithResponse(cmd.Context(), id)
-			if err != nil {
-				return err
-			}
-			if err := httpError(resp.HTTPResponse, resp.Body); err != nil {
-				return err
-			}
-			return renderEnvelope(cmd, resp.Body, nil)
-		},
-	}
-}
-
-func newAssetsBulkPMHistoryCmd() *cobra.Command {
-	var byStatus string
-	var groupByAsset bool
-	var pageNumber, pageSize int
-	cmd := &cobra.Command{
-		Use:   "bulk-pm-history",
-		Short: "PM items across many assets at once",
+		Short: "List assets in your organization (scoped by your role/permissions)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := clientFromFlags(cmd)
+			c, err := newClient(cmd)
 			if err != nil {
 				return err
 			}
-			params := &apiclient.GetAssetsAssetPmHistoryParams{}
-			if byStatus != "" {
-				params.ByCurrentStatus = &byStatus
-			}
-			if groupByAsset {
-				params.GroupByAsset = &groupByAsset
-			}
-			if pageNumber > 0 {
-				params.PageNumber = &pageNumber
-			}
-			if pageSize > 0 {
-				params.PageSize = &pageSize
-			}
-			resp, err := c.GetAssetsAssetPmHistoryWithResponse(cmd.Context(), params)
+			res, err := c.ListAssets(cmd.Context(), cluesdk.AssetsListParams{
+				Page: page, PageSize: pageSize,
+			})
 			if err != nil {
 				return err
 			}
-			if err := httpError(resp.HTTPResponse, resp.Body); err != nil {
-				return err
-			}
-			return renderEnvelope(cmd, resp.Body, nil)
+			return renderAssets(cmd, res)
 		},
 	}
-	cmd.Flags().StringVar(&byStatus, "by-current-status", "", "Comma-separated statuses (OVERDUE, UPCOMING, GOOD_STANDING)")
-	cmd.Flags().BoolVar(&groupByAsset, "group-by-asset", false, "Group response by equipment")
-	cmd.Flags().IntVar(&pageNumber, "page", 0, "Page number")
-	cmd.Flags().IntVar(&pageSize, "page-size", 0, "Items per page")
+	cmd.Flags().IntVar(&page, "page", 0, "1-based page number (default: 1)")
+	cmd.Flags().IntVar(&pageSize, "page-size", 0, "Items per page (default: 100, max: 1000)")
 	return cmd
 }
 
-func newAssetsFuelReportCmd() *cobra.Command {
-	var fromFile string
-	cmd := &cobra.Command{
-		Use:   "fuel-report --from-file FILE.json",
-		Short: "Submit fuel reports for one or more assets",
-		Long:  `Reads a JSON payload from --from-file (or - for stdin) and POSTs it to /assets/fuel_report. Requires --confirm.`,
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			confirmed, _ := cmd.Flags().GetBool("confirm")
-			if !confirmed {
-				return fmt.Errorf("--confirm required: this is a write operation that creates fuel report records")
-			}
-			body, err := readJSONFile(fromFile)
-			if err != nil {
-				return err
-			}
-			c, err := clientFromFlags(cmd)
-			if err != nil {
-				return err
-			}
-			resp, err := c.PostAssetsFuelReportWithBodyWithResponse(cmd.Context(), "application/json", body)
-			if err != nil {
-				return err
-			}
-			if err := httpError(resp.HTTPResponse, resp.Body); err != nil {
-				return err
-			}
-			return renderEnvelope(cmd, resp.Body, nil)
-		},
-	}
-	cmd.Flags().StringVar(&fromFile, "from-file", "", "Path to a JSON file (or - for stdin)")
-	cmd.Flags().Bool("confirm", false, "Explicitly confirm the write")
-	_ = cmd.MarkFlagRequired("from-file")
-	return cmd
-}
-
-func newAssetsUpdateCmd() *cobra.Command {
-	var fromFile string
-	cmd := &cobra.Command{
-		Use:   "update <idEquipment> --from-file FILE.json",
-		Short: "Update fields on a single asset (PATCH)",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			confirmed, _ := cmd.Flags().GetBool("confirm")
-			if !confirmed {
-				return fmt.Errorf("--confirm required: this is a write operation")
-			}
-			id, err := parseInt(args[0], "idEquipment")
-			if err != nil {
-				return err
-			}
-			body, err := readJSONFile(fromFile)
-			if err != nil {
-				return err
-			}
-			c, err := clientFromFlags(cmd)
-			if err != nil {
-				return err
-			}
-			resp, err := c.PatchAssetsIdEquipmentWithBodyWithResponse(cmd.Context(), id, "application/json", body)
-			if err != nil {
-				return err
-			}
-			if err := httpError(resp.HTTPResponse, resp.Body); err != nil {
-				return err
-			}
-			return renderEnvelope(cmd, resp.Body, nil)
-		},
-	}
-	cmd.Flags().StringVar(&fromFile, "from-file", "", "Path to a JSON file (or - for stdin)")
-	cmd.Flags().Bool("confirm", false, "Explicitly confirm the write")
-	_ = cmd.MarkFlagRequired("from-file")
-	return cmd
-}
-
-func newAssetsCreateCmd() *cobra.Command {
-	var fromFile string
-	cmd := &cobra.Command{
-		Use:   "create --from-file FILE.json",
-		Short: "Create a new asset (POST)",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			confirmed, _ := cmd.Flags().GetBool("confirm")
-			if !confirmed {
-				return fmt.Errorf("--confirm required: this is a write operation")
-			}
-			body, err := readJSONFile(fromFile)
-			if err != nil {
-				return err
-			}
-			c, err := clientFromFlags(cmd)
-			if err != nil {
-				return err
-			}
-			resp, err := c.PostAssetsWithBodyWithResponse(cmd.Context(), "application/json", body)
-			if err != nil {
-				return err
-			}
-			if err := httpError(resp.HTTPResponse, resp.Body); err != nil {
-				return err
-			}
-			return renderEnvelope(cmd, resp.Body, nil)
-		},
-	}
-	cmd.Flags().StringVar(&fromFile, "from-file", "", "Path to a JSON file (or - for stdin)")
-	cmd.Flags().Bool("confirm", false, "Explicitly confirm the write")
-	_ = cmd.MarkFlagRequired("from-file")
-	return cmd
-}
-
-func readJSONFile(path string) (*os.File, error) {
-	if path == "-" {
-		return os.Stdin, nil
-	}
-	return os.Open(path)
-}
-
-func parseInt(s, name string) (int, error) {
-	var n int
-	_, err := fmt.Sscanf(s, "%d", &n)
+func renderAssets(cmd *cobra.Command, page *cluesdk.AssetsPage) error {
+	w := cmd.OutOrStdout()
+	flag, _ := cmd.Flags().GetString("output")
+	format, err := output.Resolve(flag, w)
 	if err != nil {
-		return 0, fmt.Errorf("invalid %s %q: must be an integer", name, s)
+		return err
 	}
-	_ = json.Marshal // keep import
-	return n, nil
+
+	switch format {
+	case output.FormatJSON:
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(page)
+	case output.FormatNDJSON:
+		return output.WriteNDJSON(w, assetSliceAsAny(page.Assets))
+	case output.FormatTable, output.FormatCSV:
+		set := output.Set{Headers: columnHeaders(assetsListColumns)}
+		for _, a := range page.Assets {
+			row, _ := json.Marshal(a)
+			set.Rows = append(set.Rows, output.Row{Cells: cellsFromJSON(row, assetsListColumns)})
+		}
+		if format == output.FormatTable {
+			if err := output.WriteTable(w, set); err != nil {
+				return err
+			}
+			fmt.Fprintf(w, "\n%d of %d (page %d, %d/page)\n",
+				len(page.Assets), page.Pagination.Total, page.Pagination.Page, page.Pagination.PageSize)
+			return nil
+		}
+		return output.WriteCSV(w, set)
+	}
+	return fmt.Errorf("unhandled output format %q", format)
 }
+
+// --- helpers shared by other resource renderers (kept here until we add more) ---
+
+func columnHeaders(cols []output.Column) []string {
+	h := make([]string, len(cols))
+	for i, c := range cols {
+		h[i] = c.Header
+	}
+	return h
+}
+
+// cellsFromJSON marshals a value to JSON then extracts the requested column
+// keys with dot-notation. This lets us reuse the same column-projection logic
+// across typed result types without reflection ceremony.
+func cellsFromJSON(b []byte, cols []output.Column) []string {
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	out := make([]string, len(cols))
+	for i, c := range cols {
+		out[i] = output.Stringify(output.Dotted(m, c.Key))
+	}
+	return out
+}
+
+func assetSliceAsAny(in []cluesdk.Asset) []any {
+	out := make([]any, len(in))
+	for i, v := range in {
+		out[i] = v
+	}
+	return out
+}
+
+// suppress unused-import warning when iterating quickly
+var _ = time.Time{}

@@ -34,6 +34,9 @@ then commands like "clue me" or "clue assets list" use that session.`,
 	cmd.AddCommand(newLogoutCmd())
 	cmd.AddCommand(newMeCmd())
 	cmd.AddCommand(newAssetsCmd())
+	cmd.AddCommand(newProjectsCmd())
+	cmd.AddCommand(newWorkOrdersCmd())
+	cmd.AddCommand(newInspectionsCmd())
 	cmd.AddCommand(newStartCmd())
 	cmd.AddCommand(newVersionCmd())
 

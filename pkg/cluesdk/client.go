@@ -108,14 +108,8 @@ type AssetsPage struct {
 }
 
 // ListAssets calls GET /cli/v1/assets.
-func (c *Client) ListAssets(ctx context.Context, p AssetsListParams) (*AssetsPage, error) {
-	q := url.Values{}
-	if p.Page > 0 {
-		q.Set("page", strconv.Itoa(p.Page))
-	}
-	if p.PageSize > 0 {
-		q.Set("pageSize", strconv.Itoa(p.PageSize))
-	}
+func (c *Client) ListAssets(ctx context.Context, p ListParams) (*AssetsPage, error) {
+	q := pageQuery(p)
 	var env listEnvelope[Asset]
 	if err := c.do(ctx, "GET", "/cli/v1/assets", q, nil, &env); err != nil {
 		return nil, err
@@ -125,6 +119,63 @@ func (c *Client) ListAssets(ctx context.Context, p AssetsListParams) (*AssetsPag
 		Pagination: env.Pagination,
 		RequestID:  env.RequestID,
 	}, nil
+}
+
+// ProjectsPage / WorkOrdersPage / InspectionsPage mirror AssetsPage.
+type ProjectsPage struct {
+	Projects   []Project
+	Pagination Pagination
+	RequestID  string
+}
+
+type WorkOrdersPage struct {
+	WorkOrders []WorkOrder
+	Pagination Pagination
+	RequestID  string
+}
+
+type InspectionsPage struct {
+	Inspections []Inspection
+	Pagination  Pagination
+	RequestID   string
+}
+
+// ListProjects calls GET /cli/v1/projects.
+func (c *Client) ListProjects(ctx context.Context, p ListParams) (*ProjectsPage, error) {
+	var env listEnvelope[Project]
+	if err := c.do(ctx, "GET", "/cli/v1/projects", pageQuery(p), nil, &env); err != nil {
+		return nil, err
+	}
+	return &ProjectsPage{Projects: env.Data, Pagination: env.Pagination, RequestID: env.RequestID}, nil
+}
+
+// ListWorkOrders calls GET /cli/v1/work-orders.
+func (c *Client) ListWorkOrders(ctx context.Context, p ListParams) (*WorkOrdersPage, error) {
+	var env listEnvelope[WorkOrder]
+	if err := c.do(ctx, "GET", "/cli/v1/work-orders", pageQuery(p), nil, &env); err != nil {
+		return nil, err
+	}
+	return &WorkOrdersPage{WorkOrders: env.Data, Pagination: env.Pagination, RequestID: env.RequestID}, nil
+}
+
+// ListInspections calls GET /cli/v1/inspections.
+func (c *Client) ListInspections(ctx context.Context, p ListParams) (*InspectionsPage, error) {
+	var env listEnvelope[Inspection]
+	if err := c.do(ctx, "GET", "/cli/v1/inspections", pageQuery(p), nil, &env); err != nil {
+		return nil, err
+	}
+	return &InspectionsPage{Inspections: env.Data, Pagination: env.Pagination, RequestID: env.RequestID}, nil
+}
+
+func pageQuery(p ListParams) url.Values {
+	q := url.Values{}
+	if p.Page > 0 {
+		q.Set("page", strconv.Itoa(p.Page))
+	}
+	if p.PageSize > 0 {
+		q.Set("pageSize", strconv.Itoa(p.PageSize))
+	}
+	return q
 }
 
 // ---------------- transport ----------------

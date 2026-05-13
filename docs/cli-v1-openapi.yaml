@@ -72,6 +72,81 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /cli/v1/projects:
+    get:
+      summary: List projects in the user's organization
+      operationId: listProjects
+      tags: [projects]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Project' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /cli/v1/work-orders:
+    get:
+      summary: List work orders in the user's organization
+      operationId: listWorkOrders
+      tags: [work-orders]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/WorkOrder' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /cli/v1/inspections:
+    get:
+      summary: List submitted inspection reports
+      operationId: listInspections
+      tags: [inspections]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Inspection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
 components:
   securitySchemes:
     cognitoIdToken:
@@ -203,3 +278,52 @@ components:
         lastSeenLat:        { type: number,  nullable: true }
         lastSeenLong:       { type: number,  nullable: true }
         lastSeenUtc:        { type: string,  format: date-time, nullable: true }
+
+    Project:
+      type: object
+      properties:
+        id:                { type: integer, nullable: true }
+        name:              { type: string,  nullable: true }
+        code:              { type: string,  nullable: true }
+        type:              { type: string,  nullable: true }
+        status:            { type: string,  nullable: true }
+        city:              { type: string,  nullable: true }
+        state:             { type: string,  nullable: true }
+        country:           { type: string,  nullable: true }
+        latitude:          { type: number,  nullable: true }
+        longitude:         { type: number,  nullable: true }
+        subOrganizationId: { type: integer, nullable: true }
+        hasGeofence:       { type: boolean, nullable: true }
+        lastUpdatedUtc:    { type: string,  format: date-time, nullable: true }
+
+    WorkOrder:
+      type: object
+      properties:
+        id:                { type: integer, nullable: true }
+        title:             { type: string,  nullable: true }
+        status:            { type: string,  nullable: true }
+        priority:          { type: string,  nullable: true }
+        type:              { type: string,  nullable: true }
+        assetId:           { type: integer, nullable: true }
+        assetName:         { type: string,  nullable: true }
+        projectId:         { type: integer, nullable: true }
+        projectName:       { type: string,  nullable: true }
+        assigneeId:        { type: integer, nullable: true }
+        assigneeName:      { type: string,  nullable: true }
+        createdAtUtc:      { type: string,  format: date-time, nullable: true }
+        scheduledStartUtc: { type: string,  format: date-time, nullable: true }
+        scheduledEndUtc:   { type: string,  format: date-time, nullable: true }
+
+    Inspection:
+      type: object
+      properties:
+        id:              { type: integer, nullable: true }
+        templateId:      { type: integer, nullable: true }
+        templateName:    { type: string,  nullable: true }
+        assetId:         { type: integer, nullable: true }
+        assetName:       { type: string,  nullable: true }
+        submittedById:   { type: integer, nullable: true }
+        submittedByName: { type: string,  nullable: true }
+        passed:          { type: boolean, nullable: true }
+        issueCount:      { type: integer, nullable: true }
+        submittedAtUtc:  { type: string,  format: date-time, nullable: true }

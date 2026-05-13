@@ -79,10 +79,62 @@ type Asset struct {
 	LastSeenUTC       *time.Time `json:"lastSeenUtc,omitempty"`
 }
 
-// AssetsListParams is the query-param block for ListAssets.
-type AssetsListParams struct {
+// ListParams is the shared query-param block for paginated list endpoints.
+type ListParams struct {
 	Page     int // 1-based; 0 means default (1)
 	PageSize int // 1..1000; 0 means default (100)
+}
+
+// AssetsListParams is an alias preserved for backwards-source-compatibility.
+type AssetsListParams = ListParams
+
+// Project is the payload row for GET /cli/v1/projects.
+type Project struct {
+	ID                int        `json:"id"`
+	Name              string     `json:"name"`
+	Code              string     `json:"code"`
+	Type              string     `json:"type"`
+	Status            string     `json:"status"`
+	City              string     `json:"city"`
+	State             string     `json:"state"`
+	Country           string     `json:"country"`
+	Latitude          float64    `json:"latitude"`
+	Longitude         float64    `json:"longitude"`
+	SubOrganizationID int        `json:"subOrganizationId"`
+	HasGeofence       bool       `json:"hasGeofence"`
+	LastUpdatedUTC    *time.Time `json:"lastUpdatedUtc,omitempty"`
+}
+
+// WorkOrder is the payload row for GET /cli/v1/work-orders.
+type WorkOrder struct {
+	ID                int        `json:"id"`
+	Title             string     `json:"title"`
+	Status            string     `json:"status"`
+	Priority          string     `json:"priority"`
+	Type              string     `json:"type"`
+	AssetID           int        `json:"assetId"`
+	AssetName         string     `json:"assetName"`
+	ProjectID         int        `json:"projectId"`
+	ProjectName       string     `json:"projectName"`
+	AssigneeID        int        `json:"assigneeId"`
+	AssigneeName      string     `json:"assigneeName"`
+	CreatedAtUTC      *time.Time `json:"createdAtUtc,omitempty"`
+	ScheduledStartUTC *time.Time `json:"scheduledStartUtc,omitempty"`
+	ScheduledEndUTC   *time.Time `json:"scheduledEndUtc,omitempty"`
+}
+
+// Inspection is the payload row for GET /cli/v1/inspections.
+type Inspection struct {
+	ID              int        `json:"id"`
+	TemplateID      int        `json:"templateId"`
+	TemplateName    string     `json:"templateName"`
+	AssetID         int        `json:"assetId"`
+	AssetName       string     `json:"assetName"`
+	SubmittedByID   int        `json:"submittedById"`
+	SubmittedByName string     `json:"submittedByName"`
+	Passed          bool       `json:"passed"`
+	IssueCount      int        `json:"issueCount"`
+	SubmittedAtUTC  *time.Time `json:"submittedAtUtc,omitempty"`
 }
 
 // --- errors ---

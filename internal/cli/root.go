@@ -26,5 +26,18 @@ Claude Desktop, or any other MCP-aware client.`,
 	cmd.AddCommand(newVersionCmd())
 	cmd.AddCommand(newAuthCmd())
 	cmd.AddCommand(newMcpCmd())
+	cmd.AddCommand(newAssetsCmd())
+	cmd.AddCommand(newDailyCalculationsCmd())
+	cmd.AddCommand(newProjectsCmd())
+	cmd.AddCommand(newFleetCmd())
+	cmd.AddCommand(newTimecardsCmd())
+	cmd.AddCommand(newUsersCmd())
+	cmd.AddCommand(newInspectionsCmd())
+	cmd.AddCommand(newDispatchRequestsCmd())
+	cmd.AddCommand(newFaultCodesCmd())
+	cmd.AddCommand(newVendorsCmd())
+	cmd.AddCommand(newRentalContractsCmd())
+	cmd.AddCommand(newWorkOrdersCmd())
+	cmd.AddCommand(newPartOrdersCmd())
 	return cmd
 }

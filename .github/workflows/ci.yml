@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go build
+        run: go build ./...
+
+      - name: go test
+        run: go test ./...
+
+      - name: confirm generated client is up to date
+        run: |
+          go generate ./...
+          if ! git diff --quiet -- internal/apiclient; then
+            echo "Generated client is stale — run 'make gen' and commit the result."
+            git diff -- internal/apiclient
+            exit 1
+          fi

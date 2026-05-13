@@ -13,7 +13,9 @@ One binary, two surfaces:
 brew install getclue/tap/clue
 ```
 
-After the tap is added once, future installs and upgrades work as `brew install clue` / `brew upgrade clue`.
+After Homebrew has added the tap once, future installs and upgrades work as `brew install clue` / `brew upgrade clue` from any machine that has tapped `getclue/tap`.
+
+> **Why a tap, not raw `brew install clue`?** Submitting a generic four-letter name to `homebrew-core` requires meeting their notability bar (≥75 stars, sustained traction) *and* would almost certainly be renamed to `clue-cli` to satisfy their no-generic-names policy. The tap install works the same day this repo goes public and is the standard pattern (`stripe`, `flyctl`, `supabase`, `railway`, `vercel` all ship this way). We may submit `clue-cli` to homebrew-core later as a second install option.
 
 ## Authenticate
 

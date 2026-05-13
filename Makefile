@@ -1,4 +1,4 @@
-.PHONY: all build test fmt vet tidy run install clean release-snapshot
+.PHONY: all build test fmt vet tidy run install clean release-snapshot docs
 
 BINARY := clue
 PKG    := github.com/getclue/clue-cli
@@ -40,3 +40,7 @@ clean:
 
 release-snapshot:
 	goreleaser release --snapshot --clean
+
+docs:
+	@mkdir -p docs
+	go run ./tools/docgen docs/cli-reference.md
